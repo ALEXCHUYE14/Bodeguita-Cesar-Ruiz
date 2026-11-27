@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Banknote, Smartphone, HandCoins, Check, Search, Split, Plus, X, UserPlus } from 'lucide-react'
+import { useMemo, useState, type ComponentType } from 'react'
+import { HandCoins, Check, Search, Split, Plus, X, UserPlus } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
+import { IconoEfectivo, IconoYape } from '@/components/ui/IconoPago'
 import { money, cx } from '@/utils/format'
 import { useNegocio } from '@/config/negocio'
 import type { ClienteCredito, MetodoPagoSeleccionable } from '@/types/database'
@@ -30,9 +31,14 @@ interface Props {
   onCrearCliente: (datos: NuevoClienteDatos) => Promise<ClienteCredito>
 }
 
-const METODOS: { id: MetodoPagoSeleccionable; label: string; icon: typeof Banknote; desc: string }[] = [
-  { id: 'efectivo', label: 'Efectivo', icon: Banknote, desc: 'Pago con billetes/monedas' },
-  { id: 'yape', label: 'Yape', icon: Smartphone, desc: 'Transferencia instantánea' },
+const METODOS: {
+  id: MetodoPagoSeleccionable
+  label: string
+  icon: ComponentType<{ className?: string }>
+  desc: string
+}[] = [
+  { id: 'efectivo', label: 'Efectivo', icon: IconoEfectivo, desc: 'Pago con billetes/monedas' },
+  { id: 'yape', label: 'Yape', icon: IconoYape, desc: 'Transferencia instantánea' },
   { id: 'fiado', label: 'Fiado', icon: HandCoins, desc: 'Apuntar a cuenta del cliente' },
 ]
 
@@ -410,7 +416,7 @@ export function PaymentModal({ open, onClose, total, procesando, clientes, onCon
         {/* Panel: Yape */}
         {!mixto && metodo === 'yape' && (
           <div className="animate-fade-up rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">
-            <Smartphone className="mb-1 size-4 text-blue-500" />
+            <IconoYape className="mb-1 size-6 rounded-md" />
             <p className="font-semibold">Pago con Yape por {money(total)}</p>
             <p className="mt-0.5 text-xs text-blue-500">
               Confirma que el cliente haya completado la transferencia antes de procesar.

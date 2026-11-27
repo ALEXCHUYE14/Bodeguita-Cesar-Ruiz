@@ -1,10 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  DollarSign,
   Lock,
   LockOpen,
-  Smartphone,
   HandCoins,
   CheckCircle2,
   AlertTriangle,
@@ -24,6 +22,7 @@ import { getNegocio, etiquetaDocumento } from '@/config/negocio'
 import { Button, Card, Badge } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
+import { IconoEfectivo, IconoYape } from '@/components/ui/IconoPago'
 import { money, fechaHora, horaCorta, ymd, ETIQUETA_PAGO, cx } from '@/utils/format'
 import type { ResumenCierre } from '@/hooks/useCaja'
 import type { CajaRegistro } from '@/types/database'
@@ -641,14 +640,14 @@ export function Caja() {
           </div>
 
           <KpiCaja
-            icon={DollarSign}
+            icon={IconoEfectivo}
             label="Efectivo"
             valor={money(toNum(caja.total_efectivo))}
             color="text-accent-700"
             bg="bg-accent-50"
           />
           <KpiCaja
-            icon={Smartphone}
+            icon={IconoYape}
             label="Yape"
             valor={money(toNum(caja.total_yape))}
             color="text-blue-700"
@@ -1196,7 +1195,7 @@ export function Caja() {
 // ─── Subcomponentes ────────────────────────────────────────────────────────────
 
 function KpiCaja({ icon: Icon, label, valor, color, bg, className = '' }: {
-  icon: typeof DollarSign; label: string; valor: string; color: string; bg: string; className?: string
+  icon: ComponentType<{ className?: string }>; label: string; valor: string; color: string; bg: string; className?: string
 }) {
   return (
     <div className={cx('card p-4', className)}>

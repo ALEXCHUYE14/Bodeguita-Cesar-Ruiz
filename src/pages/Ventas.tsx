@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   Search,
   Printer,
@@ -21,6 +21,7 @@ import { Card, Badge, Button, Spinner } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
 import { EditarVenta } from '@/components/ventas/EditarVenta'
+import { IconoEfectivo, IconoYape } from '@/components/ui/IconoPago'
 import {
   money,
   fechaHora,
@@ -111,6 +112,13 @@ const ESTILO_METODO: Record<string, { bg: string; text: string }> = {
   transferencia: { bg: 'bg-indigo-50', text: 'text-indigo-700' },
 }
 const ESTILO_METODO_NEUTRAL = { bg: 'bg-ink-100', text: 'text-ink-700' }
+
+// Icono de marca junto al nombre del metodo — solo efectivo/yape tienen uno
+// por ahora (ver IconoPago.tsx); el resto no muestra icono, no rompe nada.
+const ICONO_METODO: Record<string, ComponentType<{ className?: string }> | undefined> = {
+  efectivo: IconoEfectivo,
+  yape: IconoYape,
+}
 
 function ReporteMetodoPago() {
   const toast = useToast()
@@ -218,10 +226,12 @@ function ReporteMetodoPago() {
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {filas.map((f) => {
               const estilo = ESTILO_METODO[f.metodo] ?? ESTILO_METODO_NEUTRAL
+              const IconoMetodo = ICONO_METODO[f.metodo]
               const pct = totalGeneral > 0 ? (f.total / totalGeneral) * 100 : 0
               return (
                 <div key={f.metodo} className={cx('rounded-xl p-3', estilo.bg)}>
-                  <p className={cx('text-xs font-semibold uppercase tracking-wide', estilo.text)}>
+                  <p className={cx('flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide', estilo.text)}>
+                    {IconoMetodo && <IconoMetodo className="size-4 shrink-0" />}
                     {ETIQUETA_PAGO[f.metodo] ?? f.metodo}
                   </p>
                   <p className={cx('mt-1 tabular font-display text-lg font-bold', estilo.text)}>

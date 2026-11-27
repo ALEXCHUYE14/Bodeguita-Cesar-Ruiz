@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import {
   AreaChart,
   Area,
@@ -14,7 +14,6 @@ import {
 import {
   TrendingUp,
   Receipt,
-  Wallet,
   AlertTriangle,
   Activity,
   ArrowUpRight,
@@ -27,6 +26,7 @@ import { useProductos } from '@/hooks/useProductos'
 import { useMermas } from '@/hooks/useMermas'
 import { supabase } from '@/lib/supabase'
 import { Card, Badge } from '@/components/ui/Button'
+import { IconoEfectivo } from '@/components/ui/IconoPago'
 import { money, numero, horaCorta, cx, ETIQUETA_PAGO } from '@/utils/format'
 import type { DetalleVenta } from '@/types/database'
 
@@ -305,7 +305,7 @@ export function Dashboard() {
         />
         <Kpi icon={Receipt} label="Transacciones" valor={numero.format(kpis.transacciones)} />
         <Kpi icon={Activity} label="Ticket promedio" valor={money(kpis.ticketProm)} />
-        <Kpi icon={Wallet} label="En efectivo" valor={money(kpis.efectivo)} />
+        <Kpi icon={IconoEfectivo} label="En efectivo" valor={money(kpis.efectivo)} />
       </div>
 
       {/* KPI mermas del mes */}
@@ -560,7 +560,7 @@ function Kpi({
   destacado,
   pulso,
 }: {
-  icon: typeof TrendingUp
+  icon: ComponentType<{ className?: string }>
   label: string
   valor: string
   destacado?: boolean
