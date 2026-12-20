@@ -1,13 +1,11 @@
 import { useMemo, useState, useCallback, useEffect } from 'react'
 import {
   Search,
-  ScanLine,
   Plus,
   Minus,
   Trash2,
   ShoppingCart,
   X,
-  Camera,
   Tag,
   LockOpen,
 } from 'lucide-react'
@@ -22,7 +20,7 @@ import { supabase } from '@/lib/supabase'
 import { Button, Badge } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
-import { CameraScanner } from '@/components/pos/CameraScanner'
+import { CameraScanner, IconoCodigoBarras } from '@/components/pos/CameraScanner'
 import { PaymentModal, type PagoLeg } from '@/components/pos/PaymentModal'
 import { Receipt } from '@/components/pos/Receipt'
 import { money, cx, cantidad, etiquetaUnidad } from '@/utils/format'
@@ -323,7 +321,7 @@ export function POS() {
             className="lg:hidden"
             onClick={() => setCamAbierta(true)}
           >
-            <Camera className="size-4" /> Escanear
+            <IconoCodigoBarras className="size-5" /> Escanear
           </Button>
         </div>
 
@@ -344,7 +342,7 @@ export function POS() {
             className="hidden lg:inline-flex"
             onClick={() => setCamAbierta(true)}
           >
-            <ScanLine className="size-[18px]" /> Camara
+            <IconoCodigoBarras className="size-[18px]" /> Camara
           </Button>
         </div>
 

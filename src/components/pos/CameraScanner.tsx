@@ -8,6 +8,20 @@ interface Props {
   activo: boolean
 }
 
+export function IconoCodigoBarras({ className = 'size-5' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M3.5 8V5.5A2 2 0 0 1 5.5 3.5H8M16 3.5h2.5a2 2 0 0 1 2 2V8M20.5 16v2.5a2 2 0 0 1-2 2H16M8 20.5H5.5a2 2 0 0 1-2-2V16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M7 7v10M9.5 7v10M12 7v10M15 7v10M17.5 7v10" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  )
+}
+
 /**
  * Escaner de camara nativo (movil/tablet) usando html5-qrcode.
  * Lee QR y los principales formatos de codigo de barras de retail.
@@ -17,10 +31,12 @@ export function CameraScanner({ onScan, activo }: Props) {
   const scannerRef = useRef<Html5Qrcode | null>(null)
   const ultimoScan = useRef<{ codigo: string; t: number }>({ codigo: '', t: 0 })
   const [estado, setEstado] = useState<'iniciando' | 'activo' | 'error'>('iniciando')
+  const [reinicio, setReinicio] = useState(0)
 
   useEffect(() => {
     if (!activo) return
     let cancelado = false
+    setEstado('iniciando')
 
     const scanner = new Html5Qrcode(contenedorId.current, {
       formatsToSupport: [
@@ -41,9 +57,11 @@ export function CameraScanner({ onScan, activo }: Props) {
         {
           fps: 12,
           qrbox: (w, h) => {
-            const lado = Math.floor(Math.min(w, h) * 0.7)
-            return { width: lado, height: Math.floor(lado * 0.62) }
+            const ancho = Math.floor(w * 0.78)
+            const alto = Math.max(120, Math.floor(Math.min(h * 0.34, 190)))
+            return { width: ancho, height: alto }
           },
+          aspectRatio: 4 / 3,
         },
         (texto) => {
           // Anti-rebote: ignora la misma lectura por 1.2s
@@ -62,19 +80,31 @@ export function CameraScanner({ onScan, activo }: Props) {
           /* fallos de frame: silenciar */
         },
       )
-      .then(() => !cancelado && setEstado('activo'))
+      .then(() => {
+        if (cancelado) return
+        const contenedor = document.getElementById(contenedorId.current)
+        contenedor?.querySelectorAll('video').forEach((video) => {
+          video.setAttribute('playsinline', '')
+          video.setAttribute('muted', '')
+          video.setAttribute('autoplay', '')
+        })
+        setEstado('activo')
+      })
       .catch(() => !cancelado && setEstado('error'))
 
     return () => {
       cancelado = true
       const s = scannerRef.current
+      scannerRef.current = null
       if (s && s.isScanning) {
         s.stop()
           .then(() => s.clear())
           .catch(() => {})
+      } else {
+        s?.clear()
       }
     }
-  }, [activo, onScan])
+  }, [activo, onScan, reinicio])
 
   if (!activo) return null
 
@@ -82,14 +112,17 @@ export function CameraScanner({ onScan, activo }: Props) {
     <div className="relative overflow-hidden rounded-2xl bg-ink-950">
       <div id={contenedorId.current} className="aspect-[4/3] w-full [&>video]:object-cover" />
 
-      {/* Overlay de mira */}
+      {/* Overlay de mira inspirado en el lector movil */}
       <div className="pointer-events-none absolute inset-0 grid place-items-center">
-        <div className="relative h-[42%] w-[72%]">
-          <span className="absolute left-0 top-0 size-6 rounded-tl-lg border-l-2 border-t-2 border-accent-400" />
-          <span className="absolute right-0 top-0 size-6 rounded-tr-lg border-r-2 border-t-2 border-accent-400" />
-          <span className="absolute bottom-0 left-0 size-6 rounded-bl-lg border-b-2 border-l-2 border-accent-400" />
-          <span className="absolute bottom-0 right-0 size-6 rounded-br-lg border-b-2 border-r-2 border-accent-400" />
-          <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-accent-400/70 shadow-[0_0_12px_2px] shadow-accent-400/60" />
+        <div className="relative h-[34%] w-[78%] min-h-[120px]">
+          <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-xl border-l-[3px] border-t-[3px] border-white/90" />
+          <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-xl border-r-[3px] border-t-[3px] border-white/90" />
+          <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-xl border-b-[3px] border-l-[3px] border-white/90" />
+          <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-xl border-b-[3px] border-r-[3px] border-white/90" />
+          <IconoCodigoBarras className="absolute left-1/2 top-1/2 size-16 -translate-x-1/2 -translate-y-1/2 text-white/65 drop-shadow-lg" />
+          {estado === 'activo' && (
+            <span className="scanner-laser absolute left-[4%] right-[4%] top-1/2 h-0.5 bg-red-400 shadow-[0_0_10px_2px_rgba(248,113,113,0.9)]" />
+          )}
         </div>
       </div>
 
@@ -109,6 +142,13 @@ export function CameraScanner({ onScan, activo }: Props) {
             <p className="text-xs text-white/60">
               Revisa los permisos del navegador y que uses HTTPS.
             </p>
+            <button
+              type="button"
+              onClick={() => setReinicio((valor) => valor + 1)}
+              className="mt-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-ink-900"
+            >
+              Intentar de nuevo
+            </button>
           </div>
         </div>
       )}

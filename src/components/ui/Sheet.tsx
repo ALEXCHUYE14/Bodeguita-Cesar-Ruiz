@@ -49,7 +49,8 @@ export function Sheet({
           'relative z-10 w-full bg-white shadow-pop',
           'rounded-t-2xl sm:rounded-2xl',
           'animate-slide-up sm:animate-scale-in',
-          'max-h-[92vh] sm:max-h-[88vh] flex flex-col',
+          'max-h-[92dvh] sm:max-h-[88dvh] flex flex-col',
+          'pb-[env(safe-area-inset-bottom)]',
           'sm:m-4',
           maxWidth + ' sm:w-full',
         )}

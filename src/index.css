@@ -23,6 +23,32 @@ body {
   overscroll-behavior-y: none;
 }
 
+.scanner-laser {
+  animation: scanner-laser 2s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes scanner-laser {
+  0%, 100% { transform: translateY(-45px); opacity: 0.72; }
+  50% { transform: translateY(45px); opacity: 1; }
+}
+
+/* html5-qrcode crea el video dentro del contenedor en iPhone y Safari. */
+[id^="scanner-"] video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  -webkit-object-fit: cover;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanner-laser {
+    animation: none;
+  }
+}
+
 /* Tipografia de cifras tabulares para precios/montos */
 .tabular {
   font-variant-numeric: tabular-nums;
