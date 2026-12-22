@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
-import { CameraOff, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { CameraOff, Keyboard, Loader2, RotateCcw } from 'lucide-react'
 import { reproducirSonidoEscaner } from '@/utils/beep'
+import { cx } from '@/utils/format'
+import { CODIGO_LONGITUD_MAX } from '@/utils/codigoEscaneado'
+import { useCamaraEscaner, type ErrorCamara, type Lectura } from '@/hooks/useCamaraEscaner'
+import { ScannerOverlay, type FaseOverlay } from './ScannerOverlay'
 
 interface Props {
   onScan: (codigo: string) => void
@@ -22,135 +25,228 @@ export function IconoCodigoBarras({ className = 'size-5' }: { className?: string
   )
 }
 
+const MENSAJES_ERROR: Record<ErrorCamara, { titulo: string; ayuda: string; reintentable: boolean }> = {
+  inseguro: {
+    titulo: 'La cámara requiere conexión segura (HTTPS).',
+    ayuda: 'Abre el sistema desde su dirección https://. Mientras tanto, escribe el código abajo.',
+    reintentable: false,
+  },
+  'no-soportado': {
+    titulo: 'Este navegador no permite usar la cámara.',
+    ayuda:
+      'En iPhone abre el enlace en Safari: los navegadores internos de WhatsApp, Instagram o Facebook bloquean la cámara.',
+    reintentable: false,
+  },
+  permiso: {
+    titulo: 'Permiso de cámara denegado.',
+    ayuda:
+      'En iPhone toca «aA» en la barra de Safari › Configuración del sitio web › Cámara › Permitir (o Ajustes › Safari › Cámara).',
+    reintentable: true,
+  },
+  'sin-camara': {
+    titulo: 'No se encontró una cámara disponible.',
+    ayuda: 'Conecta o habilita una cámara, o escribe el código abajo.',
+    reintentable: true,
+  },
+  ocupada: {
+    titulo: 'La cámara está en uso o se interrumpió.',
+    ayuda: 'Cierra otras apps que usen la cámara y vuelve a intentar.',
+    reintentable: true,
+  },
+  desconocido: {
+    titulo: 'No se pudo iniciar la cámara.',
+    ayuda: 'Vuelve a intentar o escribe el código abajo.',
+    reintentable: true,
+  },
+}
+
+const DURACION_EXITO_MS = 700
+const DURACION_RECHAZO_MS = 900
+
 /**
- * Escaner de camara nativo (movil/tablet) usando html5-qrcode.
- * Lee QR y los principales formatos de codigo de barras de retail.
+ * Escaner de camara (movil/tablet). Lee QR y los principales formatos de
+ * codigo de barras de retail. Toda la logica de camara vive en
+ * `useCamaraEscaner`; este componente solo pinta el visor y el feedback.
+ * `onScan` recibe codigos ya saneados y sin rebotes.
  */
 export function CameraScanner({ onScan, activo }: Props) {
-  const contenedorId = useRef(`scanner-${Math.random().toString(36).slice(2)}`)
-  const scannerRef = useRef<Html5Qrcode | null>(null)
-  const ultimoScan = useRef<{ codigo: string; t: number }>({ codigo: '', t: 0 })
-  const [estado, setEstado] = useState<'iniciando' | 'activo' | 'error'>('iniciando')
-  const [reinicio, setReinicio] = useState(0)
+  const [destello, setDestello] = useState<{ fase: 'exito' | 'rechazo'; texto: string } | null>(null)
+  const temporizador = useRef<number | undefined>(undefined)
+  const ultimoRechazo = useRef(0)
+
+  const mostrarDestello = useCallback((fase: 'exito' | 'rechazo', texto: string, ms: number) => {
+    window.clearTimeout(temporizador.current)
+    setDestello({ fase, texto })
+    temporizador.current = window.setTimeout(() => setDestello(null), ms)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(temporizador.current), [])
+
+  const onLectura = useCallback(
+    (lectura: Lectura) => {
+      if (lectura.tipo === 'ok') {
+        reproducirSonidoEscaner()
+        if ('vibrate' in navigator) navigator.vibrate(40)
+        mostrarDestello('exito', 'Código leído', DURACION_EXITO_MS)
+        return
+      }
+      // El decodificador puede repetir la misma lectura mala en cada frame.
+      const ahora = Date.now()
+      if (ahora - ultimoRechazo.current < 1500) return
+      ultimoRechazo.current = ahora
+      mostrarDestello('rechazo', lectura.motivo, DURACION_RECHAZO_MS)
+    },
+    [mostrarDestello],
+  )
+
+  const { hostRef, estado, reintentar, enviarManual } = useCamaraEscaner(activo, {
+    onCodigo: onScan,
+    onLectura,
+  })
+
+  // --- Entrada manual (fallback por teclado / SKU) ---
+  const [manualAbierto, setManualAbierto] = useState(false)
+  const [manual, setManual] = useState('')
+  const [errorManual, setErrorManual] = useState<string | null>(null)
+  const enError = estado.tipo === 'error'
+  const mostrarManual = manualAbierto || enError
 
   useEffect(() => {
-    if (!activo) return
-    let cancelado = false
-    setEstado('iniciando')
-
-    const scanner = new Html5Qrcode(contenedorId.current, {
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.QR_CODE,
-        Html5QrcodeSupportedFormats.EAN_13,
-        Html5QrcodeSupportedFormats.EAN_8,
-        Html5QrcodeSupportedFormats.CODE_128,
-        Html5QrcodeSupportedFormats.UPC_A,
-        Html5QrcodeSupportedFormats.UPC_E,
-      ],
-      verbose: false,
-    })
-    scannerRef.current = scanner
-
-    scanner
-      .start(
-        { facingMode: 'environment' },
-        {
-          fps: 12,
-          qrbox: (w, h) => {
-            const ancho = Math.floor(w * 0.78)
-            const alto = Math.max(120, Math.floor(Math.min(h * 0.34, 190)))
-            return { width: ancho, height: alto }
-          },
-          aspectRatio: 4 / 3,
-        },
-        (texto) => {
-          // Anti-rebote: ignora la misma lectura por 1.2s
-          const ahora = Date.now()
-          if (
-            ultimoScan.current.codigo === texto &&
-            ahora - ultimoScan.current.t < 1200
-          )
-            return
-          ultimoScan.current = { codigo: texto, t: ahora }
-          reproducirSonidoEscaner()
-          if ('vibrate' in navigator) navigator.vibrate(40)
-          onScan(texto)
-        },
-        () => {
-          /* fallos de frame: silenciar */
-        },
-      )
-      .then(() => {
-        if (cancelado) return
-        const contenedor = document.getElementById(contenedorId.current)
-        contenedor?.querySelectorAll('video').forEach((video) => {
-          video.setAttribute('playsinline', '')
-          video.setAttribute('muted', '')
-          video.setAttribute('autoplay', '')
-        })
-        setEstado('activo')
-      })
-      .catch(() => !cancelado && setEstado('error'))
-
-    return () => {
-      cancelado = true
-      const s = scannerRef.current
-      scannerRef.current = null
-      if (s && s.isScanning) {
-        s.stop()
-          .then(() => s.clear())
-          .catch(() => {})
-      } else {
-        s?.clear()
-      }
+    if (!activo) {
+      setManualAbierto(false)
+      setManual('')
+      setErrorManual(null)
     }
-  }, [activo, onScan, reinicio])
+  }, [activo])
+
+  function confirmarManual() {
+    const resultado = enviarManual(manual)
+    if (resultado.tipo === 'rechazo') {
+      setErrorManual(resultado.motivo)
+      return
+    }
+    setManual('')
+    setErrorManual(null)
+  }
+
+  function onTeclaManual(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      // Evita el envio implicito del <form> que contiene al escaner (ProductForm).
+      e.preventDefault()
+      e.stopPropagation()
+      confirmarManual()
+    }
+  }
 
   if (!activo) return null
 
-  return (
-    <div className="relative overflow-hidden rounded-2xl bg-ink-950">
-      <div id={contenedorId.current} className="aspect-[4/3] w-full [&>video]:object-cover" />
+  const fase: FaseOverlay = destello
+    ? destello.fase
+    : estado.tipo === 'activo'
+      ? 'buscando'
+      : 'espera'
 
-      {/* Overlay de mira inspirado en el lector movil */}
-      <div className="pointer-events-none absolute inset-0 grid place-items-center">
-        <div className="relative h-[34%] w-[78%] min-h-[120px]">
-          <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-xl border-l-[3px] border-t-[3px] border-white/90" />
-          <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-xl border-r-[3px] border-t-[3px] border-white/90" />
-          <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-xl border-b-[3px] border-l-[3px] border-white/90" />
-          <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-xl border-b-[3px] border-r-[3px] border-white/90" />
-          <IconoCodigoBarras className="absolute left-1/2 top-1/2 size-16 -translate-x-1/2 -translate-y-1/2 text-white/65 drop-shadow-lg" />
-          {estado === 'activo' && (
-            <span className="scanner-laser absolute left-[4%] right-[4%] top-1/2 h-0.5 bg-red-400 shadow-[0_0_10px_2px_rgba(248,113,113,0.9)]" />
-          )}
-        </div>
+  const pista =
+    destello?.texto ??
+    (estado.tipo === 'activo' ? 'Buscando código…' : estado.tipo === 'iniciando' ? 'Activando cámara…' : '')
+
+  const infoError = enError ? MENSAJES_ERROR[estado.error] : null
+
+  return (
+    <div>
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-ink-950">
+        {/* Superficie de video: la crea y destruye useCamaraEscaner */}
+        <div ref={hostRef} className="absolute inset-0" />
+
+        {!enError && <ScannerOverlay fase={fase} />}
+
+        {pista && !enError && (
+          <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+            <span
+              role="status"
+              aria-live="polite"
+              className={cx(
+                'flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.72rem] font-semibold backdrop-blur-md transition-colors',
+                destello?.fase === 'exito'
+                  ? 'bg-emerald-500/90 text-white'
+                  : destello?.fase === 'rechazo'
+                    ? 'bg-amber-400/95 text-ink-950'
+                    : 'bg-black/45 text-white/90',
+              )}
+            >
+              {estado.tipo === 'iniciando' && !destello && <Loader2 className="size-3.5 animate-spin" />}
+              {pista}
+            </span>
+          </div>
+        )}
+
+        {infoError && (
+          <div
+            role="alert"
+            className="absolute inset-0 grid place-items-center bg-ink-950/90 px-6 text-center text-white"
+          >
+            <div className="flex max-w-xs flex-col items-center gap-2">
+              <CameraOff className="size-7 text-red-400" />
+              <p className="text-sm font-semibold">{infoError.titulo}</p>
+              <p className="text-xs leading-relaxed text-white/65">{infoError.ayuda}</p>
+              {infoError.reintentable && (
+                <button
+                  type="button"
+                  onClick={reintentar}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-ink-900 focusable"
+                >
+                  <RotateCcw className="size-3.5" />
+                  Intentar de nuevo
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      {estado === 'iniciando' && (
-        <div className="absolute inset-0 grid place-items-center bg-ink-950/70 text-white">
-          <div className="flex flex-col items-center gap-2 text-sm">
-            <Loader2 className="size-6 animate-spin" />
-            Activando camara...
-          </div>
-        </div>
-      )}
-      {estado === 'error' && (
-        <div className="absolute inset-0 grid place-items-center bg-ink-950/85 px-6 text-center text-white">
-          <div className="flex flex-col items-center gap-2">
-            <CameraOff className="size-7 text-red-400" />
-            <p className="text-sm font-medium">No se pudo acceder a la camara.</p>
-            <p className="text-xs text-white/60">
-              Revisa los permisos del navegador y que uses HTTPS.
-            </p>
+      {/* Fallback manual: siempre disponible, abierto si la camara fallo */}
+      {mostrarManual ? (
+        <div className="mt-3 px-1">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={manual}
+              onChange={(e) => {
+                setManual(e.target.value)
+                if (errorManual) setErrorManual(null)
+              }}
+              onKeyDown={onTeclaManual}
+              maxLength={CODIGO_LONGITUD_MAX}
+              placeholder="Escribe el código o SKU"
+              aria-label="Código o SKU"
+              aria-invalid={errorManual ? true : undefined}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              className={cx('input', errorManual && 'border-red-300')}
+            />
             <button
               type="button"
-              onClick={() => setReinicio((valor) => valor + 1)}
-              className="mt-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-ink-900"
+              onClick={confirmarManual}
+              disabled={!manual.trim()}
+              className="shrink-0 rounded-xl bg-ink-900 px-4 text-sm font-semibold text-white transition disabled:opacity-40 focusable"
             >
-              Intentar de nuevo
+              Buscar
             </button>
           </div>
+          {errorManual && <p className="mt-1.5 text-xs text-red-600">{errorManual}</p>}
         </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setManualAbierto(true)}
+          className="mx-auto mt-3 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-ink-500 hover:text-ink-800 focusable"
+        >
+          <Keyboard className="size-3.5" />
+          ¿No lee? Escribir código
+        </button>
       )}
     </div>
   )

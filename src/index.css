@@ -23,28 +23,79 @@ body {
   overscroll-behavior-y: none;
 }
 
-.scanner-laser {
-  animation: scanner-laser 2s ease-in-out infinite;
-  will-change: transform;
-}
+/* ---------- Escaner de camara (CameraScanner / ScannerOverlay) ---------- */
 
-@keyframes scanner-laser {
-  0%, 100% { transform: translateY(-45px); opacity: 0.72; }
-  50% { transform: translateY(45px); opacity: 1; }
+/* html5-qrcode crea el video dentro de esta superficie (iPhone y Safari). */
+.scanner-superficie {
+  position: absolute !important;
+  inset: 0;
 }
-
-/* html5-qrcode crea el video dentro del contenedor en iPhone y Safari. */
 [id^="scanner-"] video {
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
   object-fit: cover;
-  -webkit-object-fit: cover;
   -webkit-transform: translateZ(0);
   transform: translateZ(0);
 }
+/* Usamos nuestra propia mira: ocultamos la region sombreada de la libreria. */
+.scanner-superficie #qr-shaded-region {
+  display: none !important;
+}
+
+/* Oscurece todo lo que queda fuera de la mira. */
+.scanner-mira {
+  box-shadow: 0 0 0 100vmax rgba(5, 5, 5, 0.38);
+}
+/* Contorno oscuro: las esquinas siguen visibles sobre papel blanco. */
+.scanner-esquina {
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.55));
+}
+.scanner-mira--exito .scanner-esquina {
+  animation: scanner-pulso 0.45s ease-out;
+}
+.scanner-mira--rechazo {
+  animation: scanner-temblor 0.35s ease-in-out;
+}
+
+/* La pista ocupa la altura de la mira; translateY(%) se mide sobre ella. */
+.scanner-laser-pista {
+  animation: scanner-laser 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+.scanner-laser {
+  box-shadow:
+    0 0 6px 1px rgba(248, 113, 113, 0.95),
+    0 0 18px 4px rgba(239, 68, 68, 0.45);
+}
+
+.scanner-check {
+  animation: scanner-check 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+@keyframes scanner-laser {
+  0%, 100% { transform: translateY(-42%); opacity: 0.75; }
+  50% { transform: translateY(42%); opacity: 1; }
+}
+/* `scale`/`translate` individuales: se suman a las rotaciones de Tailwind. */
+@keyframes scanner-pulso {
+  0%, 100% { scale: 1; }
+  45% { scale: 1.18; }
+}
+@keyframes scanner-temblor {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -4px 0; }
+  75% { translate: 4px 0; }
+}
+@keyframes scanner-check {
+  from { scale: 0.4; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .scanner-laser {
+  .scanner-laser-pista,
+  .scanner-mira--exito .scanner-esquina,
+  .scanner-mira--rechazo,
+  .scanner-check {
     animation: none;
   }
 }
